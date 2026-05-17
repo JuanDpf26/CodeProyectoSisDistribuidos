@@ -30,12 +30,12 @@ class SupabaseService {
         'full_name': fullName,
         'role': role,
         'cedula': cedula,
-        'localidad': localidad,
+        'localidad': localidad ?? 'Bogotá',
       },
     );
 
-    // Si el usuario se creó pero necesita confirmación,
-    // insertamos el perfil manualmente
+    // El trigger en Supabase crea el perfil automáticamente.
+    // Solo hacemos upsert como respaldo por si el trigger falla.
     if (response.user != null) {
       try {
         await client.from('profiles').upsert({
@@ -46,8 +46,11 @@ class SupabaseService {
           'cedula': cedula,
           'localidad': localidad ?? 'Bogotá',
         });
-      } catch (e) {
-        print('Perfil ya existe o error: $e');
+      } on PostgrestException catch (e) {
+        // Si falla el upsert del perfil relanzamos con mensaje claro
+        throw AuthException(
+          'No se pudo crear el perfil: ${e.message}',
+        );
       }
     }
 

@@ -19,10 +19,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
   final _confirmPassCtrl = TextEditingController();
   final _cedulaCtrl = TextEditingController();
   final _orgCtrl = TextEditingController();
+
   String _selectedRole = 'ciudadano';
   String _selectedLocalidad = 'Chapinero';
   bool _obscure = true;
   bool _obscureConfirm = true;
+
+  // Estado de feedback inline
+  bool _showSuccess = false;
+  bool _showError = false;
+  String _errorMsg = '';
+  int _countdown = 4;
 
   final _roles = [
     {
@@ -55,6 +62,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
     _orgCtrl.dispose();
     super.dispose();
   }
+
+  // ── Validadores ─────────────────────────────────────────────────────────────
 
   String? _validateName(String? val) {
     if (val == null || val.trim().isEmpty) return 'El nombre es obligatorio';
@@ -96,7 +105,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _validateCedula(String? val) {
     if (_selectedRole != 'ciudadano') return null;
     if (val == null || val.isEmpty) return 'La cédula es obligatoria';
-    if (!RegExp(r'^\d{6,10}$').hasMatch(val)) return 'Cédula inválida (6-10 dígitos)';
+    if (!RegExp(r'^\d{6,10}$').hasMatch(val))
+      return 'Cédula inválida (6-10 dígitos)';
     return null;
   }
 
@@ -110,180 +120,27 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return null;
   }
 
-  void _showValidationDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 380,
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.warning_amber_outlined,
-                    color: Colors.orange.shade700, size: 44),
-              ),
-              const SizedBox(height: 16),
-              const Text('Campos incompletos',
-                  style: TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              const Text(
-                'Por favor completa todos los campos obligatorios marcados con * antes de continuar.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 14,
-                    height: 1.5),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Entendido'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  // ── Countdown y redirección ──────────────────────────────────────────────────
+
+  Future<void> _startCountdownAndRedirect() async {
+    for (int i = _countdown; i >= 1; i--) {
+      if (!mounted) return;
+      setState(() => _countdown = i);
+      await Future.delayed(const Duration(seconds: 1));
+    }
+    if (mounted) context.go('/login');
   }
 
-  Future<void> _showSuccessDialog() async {
-    await showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 420,
-          padding: const EdgeInsets.all(40),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(18),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryGreen.withOpacity(0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.check_circle_outline,
-                    color: AppTheme.primaryGreen, size: 52),
-              ),
-              const SizedBox(height: 20),
-              const Text('¡Cuenta creada exitosamente!',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                      fontSize: 22, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
-              Text(
-                _selectedRole == 'ciudadano'
-                    ? 'Tu cuenta fue creada. Ya puedes iniciar sesión con tu correo y contraseña.'
-                    : 'Tu cuenta fue creada. Un administrador la verificará antes de activarla.',
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                    color: AppTheme.textSecondary,
-                    fontSize: 14,
-                    height: 1.6),
-              ),
-              const SizedBox(height: 32),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton.icon(
-                  onPressed: () {
-                    Navigator.of(ctx).pop();
-                    context.go('/login');
-                  },
-                  icon: const Icon(Icons.login, size: 18),
-                  label: const Text('Ir a iniciar sesión'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Future<void> _showErrorDialog(String message) async {
-    await showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 400,
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.error_outline,
-                    color: Colors.red.shade600, size: 44),
-              ),
-              const SizedBox(height: 16),
-              const Text('Error al registrarse',
-                  style: TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: Colors.red.shade700,
-                    fontSize: 14,
-                    height: 1.5),
-              ),
-              const SizedBox(height: 24),
-              Row(children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('Intentar de nuevo'),
-                  ),
-                ),
-                if (message.contains('ya está registrado')) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        context.go('/login');
-                      },
-                      child: const Text('Iniciar sesión'),
-                    ),
-                  ),
-                ],
-              ]),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  // ── Registro ─────────────────────────────────────────────────────────────────
 
   Future<void> _register() async {
+    setState(() {
+      _showSuccess = false;
+      _showError = false;
+    });
+
     final isValid = _formKey.currentState!.validate();
-    if (!isValid) {
-      _showValidationDialog();
-      return;
-    }
+    if (!isValid) return;
 
     final auth = context.read<AuthProvider>();
     final result = await auth.signUp(
@@ -298,10 +155,16 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
 
     if (result.success) {
-      await _showSuccessDialog();
+      setState(() {
+        _showSuccess = true;
+        _countdown = 4;
+      });
+      _startCountdownAndRedirect();
     } else {
-      await _showErrorDialog(
-          result.error ?? 'Error inesperado. Intenta de nuevo.');
+      setState(() {
+        _showError = true;
+        _errorMsg = result.error ?? 'Error inesperado. Intenta de nuevo.';
+      });
     }
   }
 
@@ -328,7 +191,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Volver
+                  // ── Volver ────────────────────────────────────────
                   GestureDetector(
                     onTap: () => context.go('/login'),
                     child: const Row(children: [
@@ -337,13 +200,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       SizedBox(width: 6),
                       Text('Volver al inicio de sesión',
                           style: TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 13)),
+                              color: AppTheme.textSecondary, fontSize: 13)),
                     ]),
                   ),
                   const SizedBox(height: 24),
 
-                  // Header
+                  // ── Header ────────────────────────────────────────
                   Row(children: [
                     Container(
                       padding: const EdgeInsets.all(10),
@@ -366,8 +228,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 fontWeight: FontWeight.w600)),
                         Text('Únete a la red ciudadana',
                             style: TextStyle(
-                                fontSize: 20,
-                                fontWeight: FontWeight.w700)),
+                                fontSize: 20, fontWeight: FontWeight.w700)),
                       ],
                     ),
                   ]),
@@ -376,9 +237,32 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       'Selecciona tu rol y completa tus datos para empezar.',
                       style: TextStyle(
                           color: AppTheme.textSecondary, fontSize: 13)),
-                  const SizedBox(height: 24),
+                  const SizedBox(height: 20),
 
-                  // Roles
+                  // ── Banner de éxito ───────────────────────────────
+                  if (_showSuccess) ...[
+                    _BannerSuccess(
+                      role: _selectedRole,
+                      name: _nameCtrl.text.trim().split(' ').first,
+                      countdown: _countdown,
+                      onGoNow: () => context.go('/login'),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // ── Banner de error ───────────────────────────────
+                  if (_showError) ...[
+                    _BannerError(
+                      message: _errorMsg,
+                      onDismiss: () => setState(() => _showError = false),
+                      onLogin: _errorMsg.contains('ya está registrado')
+                          ? () => context.go('/login')
+                          : null,
+                    ),
+                    const SizedBox(height: 20),
+                  ],
+
+                  // ── Roles ─────────────────────────────────────────
                   const Text('Tipo de cuenta',
                       style: TextStyle(
                           fontWeight: FontWeight.w600, fontSize: 13)),
@@ -388,14 +272,18 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       final isSelected = _selectedRole == r['value'];
                       return Expanded(
                         child: GestureDetector(
-                          onTap: () => setState(() {
-                            _selectedRole = r['value'] as String;
-                            _emailCtrl.clear();
-                          }),
+                          onTap: _showSuccess
+                              ? null
+                              : () => setState(() {
+                                    _selectedRole = r['value'] as String;
+                                    _emailCtrl.clear();
+                                    _showError = false;
+                                  }),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
                             margin: const EdgeInsets.only(right: 8),
-                            padding: const EdgeInsets.symmetric(vertical: 14),
+                            padding:
+                                const EdgeInsets.symmetric(vertical: 14),
                             decoration: BoxDecoration(
                               border: Border.all(
                                 color: isSelected
@@ -437,7 +325,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Nombre y correo
+                  // ── Nombre y correo ───────────────────────────────
                   Row(children: [
                     Expanded(
                       child: _Field(
@@ -446,7 +334,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _nameCtrl,
                         validator: _validateName,
                         icon: Icons.person_outline,
-                        enabled: !isLoading,
+                        enabled: !isLoading && !_showSuccess,
                       ),
                     ),
                     const SizedBox(width: 12),
@@ -462,89 +350,43 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         validator: _validateEmail,
                         icon: Icons.email_outlined,
                         keyboardType: TextInputType.emailAddress,
-                        enabled: !isLoading,
+                        enabled: !isLoading && !_showSuccess,
                       ),
                     ),
                   ]),
                   const SizedBox(height: 14),
 
-                  // Contraseñas
+                  // ── Contraseñas ───────────────────────────────────
                   Row(children: [
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Contraseña *',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 13)),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _passCtrl,
-                            obscureText: _obscure,
-                            enabled: !isLoading,
-                            validator: _validatePassword,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            decoration: InputDecoration(
-                              hintText: 'Mínimo 6 + un número',
-                              prefixIcon: const Icon(Icons.lock_outline,
-                                  size: 18),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _obscure
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined,
-                                  size: 18,
-                                ),
-                                onPressed: () =>
-                                    setState(() => _obscure = !_obscure),
-                              ),
-                            ),
-                          ),
-                        ],
+                      child: _PasswordField(
+                        label: 'Contraseña *',
+                        hint: 'Mínimo 6 + un número',
+                        controller: _passCtrl,
+                        validator: _validatePassword,
+                        obscure: _obscure,
+                        enabled: !isLoading && !_showSuccess,
+                        onToggle: () =>
+                            setState(() => _obscure = !_obscure),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text('Confirmar contraseña *',
-                              style: TextStyle(
-                                  fontWeight: FontWeight.w500,
-                                  fontSize: 13)),
-                          const SizedBox(height: 6),
-                          TextFormField(
-                            controller: _confirmPassCtrl,
-                            obscureText: _obscureConfirm,
-                            enabled: !isLoading,
-                            validator: _validateConfirm,
-                            autovalidateMode:
-                                AutovalidateMode.onUserInteraction,
-                            decoration: InputDecoration(
-                              hintText: 'Repite tu contraseña',
-                              prefixIcon: const Icon(Icons.lock_outline,
-                                  size: 18),
-                              suffixIcon: IconButton(
-                                icon: Icon(
-                                  _obscureConfirm
-                                      ? Icons.visibility_off_outlined
-                                      : Icons.visibility_outlined,
-                                  size: 18,
-                                ),
-                                onPressed: () => setState(() =>
-                                    _obscureConfirm = !_obscureConfirm),
-                              ),
-                            ),
-                          ),
-                        ],
+                      child: _PasswordField(
+                        label: 'Confirmar contraseña *',
+                        hint: 'Repite tu contraseña',
+                        controller: _confirmPassCtrl,
+                        validator: _validateConfirm,
+                        obscure: _obscureConfirm,
+                        enabled: !isLoading && !_showSuccess,
+                        onToggle: () =>
+                            setState(() => _obscureConfirm = !_obscureConfirm),
                       ),
                     ),
                   ]),
                   const SizedBox(height: 14),
 
-                  // Campos por rol
+                  // ── Campos por rol ────────────────────────────────
                   if (_selectedRole == 'ciudadano')
                     Row(children: [
                       Expanded(
@@ -555,7 +397,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           validator: _validateCedula,
                           icon: Icons.badge_outlined,
                           keyboardType: TextInputType.number,
-                          enabled: !isLoading,
+                          enabled: !isLoading && !_showSuccess,
                         ),
                       ),
                       const SizedBox(width: 12),
@@ -578,10 +420,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                           style: const TextStyle(
                                               fontSize: 13))))
                                   .toList(),
-                              onChanged: isLoading
+                              onChanged: (isLoading || _showSuccess)
                                   ? null
-                                  : (v) => setState(
-                                      () => _selectedLocalidad = v!),
+                                  : (v) =>
+                                      setState(() => _selectedLocalidad = v!),
                             ),
                           ],
                         ),
@@ -601,12 +443,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       icon: _selectedRole == 'autoridad_ambiental'
                           ? Icons.account_balance_outlined
                           : Icons.business_outlined,
-                      enabled: !isLoading,
+                      enabled: !isLoading && !_showSuccess,
                     ),
 
                   const SizedBox(height: 20),
 
-                  // Banner roles no ciudadano
+                  // ── Aviso roles no ciudadano ──────────────────────
                   if (_selectedRole != 'ciudadano')
                     Container(
                       margin: const EdgeInsets.only(bottom: 16),
@@ -614,8 +456,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFF7ED),
                         borderRadius: BorderRadius.circular(8),
-                        border:
-                            Border.all(color: const Color(0xFFFED7AA)),
+                        border: Border.all(color: const Color(0xFFFED7AA)),
                       ),
                       child: Row(children: [
                         const Icon(Icons.info_outline,
@@ -627,42 +468,53 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ? 'Tu cuenta será verificada por el administrador antes de activarse.'
                                 : 'Tu empresa será verificada antes de poder atender reportes.',
                             style: const TextStyle(
-                                fontSize: 12,
-                                color: Color(0xFF92400E)),
+                                fontSize: 12, color: Color(0xFF92400E)),
                           ),
                         ),
                       ]),
                     ),
 
-                  // Botón
+                  // ── Botón ─────────────────────────────────────────
                   SizedBox(
                     width: double.infinity,
                     child: ElevatedButton(
-                      onPressed: isLoading ? null : _register,
+                      onPressed:
+                          (isLoading || _showSuccess) ? null : _register,
                       child: isLoading
                           ? const SizedBox(
                               height: 20,
                               width: 20,
                               child: CircularProgressIndicator(
                                   color: Colors.white, strokeWidth: 2))
-                          : const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Text('Crear cuenta'),
-                                SizedBox(width: 8),
-                                Icon(Icons.arrow_forward, size: 18),
-                              ]),
+                          : _showSuccess
+                              ? Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(Icons.check_circle_outline,
+                                        size: 18),
+                                    const SizedBox(width: 8),
+                                    Text('Redirigiendo en $_countdown s...'),
+                                  ],
+                                )
+                              : const Row(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text('Crear cuenta'),
+                                    SizedBox(width: 8),
+                                    Icon(Icons.arrow_forward, size: 18),
+                                  ]),
                     ),
                   ),
                   const SizedBox(height: 16),
+
                   Center(
                     child: GestureDetector(
                       onTap: () => context.go('/login'),
                       child: RichText(
                         text: const TextSpan(
                           style: TextStyle(
-                              color: AppTheme.textSecondary,
-                              fontSize: 14),
+                              color: AppTheme.textSecondary, fontSize: 14),
                           children: [
                             TextSpan(text: '¿Ya tienes cuenta? '),
                             TextSpan(
@@ -681,6 +533,149 @@ class _RegisterScreenState extends State<RegisterScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+// ── Widgets internos ──────────────────────────────────────────────────────────
+
+class _BannerSuccess extends StatelessWidget {
+  final String role;
+  final String name;
+  final int countdown;
+  final VoidCallback onGoNow;
+
+  const _BannerSuccess({
+    required this.role,
+    required this.name,
+    required this.countdown,
+    required this.onGoNow,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isPending = role != 'ciudadano';
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFECFDF5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: const Color(0xFF6EE7B7)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.check_circle_outline,
+                color: Color(0xFF059669), size: 22),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                '¡Cuenta creada exitosamente, $name!',
+                style: const TextStyle(
+                    color: Color(0xFF065F46),
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 8),
+          Text(
+            isPending
+                ? 'Tu cuenta está pendiente de verificación por un administrador. Te notificaremos cuando esté activa.'
+                : 'Ya puedes iniciar sesión con tu correo y contraseña.',
+            style: const TextStyle(
+                color: Color(0xFF047857), fontSize: 13, height: 1.5),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Redirigiendo al inicio de sesión en $countdown segundos...',
+                  style: const TextStyle(
+                      color: Color(0xFF059669),
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic),
+                ),
+              ),
+              GestureDetector(
+                onTap: onGoNow,
+                child: const Text(
+                  'Ir ahora →',
+                  style: TextStyle(
+                      color: Color(0xFF059669),
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      decoration: TextDecoration.underline),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BannerError extends StatelessWidget {
+  final String message;
+  final VoidCallback onDismiss;
+  final VoidCallback? onLogin;
+
+  const _BannerError({
+    required this.message,
+    required this.onDismiss,
+    this.onLogin,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFFEF2F2),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: const Color(0xFFFCA5A5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            const Icon(Icons.error_outline,
+                color: Color(0xFFDC2626), size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                message,
+                style: const TextStyle(
+                    color: Color(0xFF7F1D1D),
+                    fontSize: 13,
+                    fontWeight: FontWeight.w500),
+              ),
+            ),
+            GestureDetector(
+              onTap: onDismiss,
+              child: const Icon(Icons.close,
+                  size: 18, color: Color(0xFFB91C1C)),
+            ),
+          ]),
+          if (onLogin != null) ...[
+            const SizedBox(height: 8),
+            GestureDetector(
+              onTap: onLogin,
+              child: const Text(
+                'Ir a iniciar sesión →',
+                style: TextStyle(
+                    color: Color(0xFFDC2626),
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.underline),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -722,6 +717,58 @@ class _Field extends StatelessWidget {
           decoration: InputDecoration(
             hintText: hint,
             prefixIcon: Icon(icon, size: 18),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PasswordField extends StatelessWidget {
+  final String label, hint;
+  final TextEditingController controller;
+  final String? Function(String?)? validator;
+  final bool obscure;
+  final bool enabled;
+  final VoidCallback onToggle;
+
+  const _PasswordField({
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.validator,
+    required this.obscure,
+    required this.enabled,
+    required this.onToggle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontWeight: FontWeight.w500, fontSize: 13)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          obscureText: obscure,
+          enabled: enabled,
+          validator: validator,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixIcon: const Icon(Icons.lock_outline, size: 18),
+            suffixIcon: IconButton(
+              icon: Icon(
+                obscure
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+                size: 18,
+              ),
+              onPressed: onToggle,
+            ),
           ),
         ),
       ],

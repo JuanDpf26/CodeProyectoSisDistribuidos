@@ -1,3 +1,4 @@
+
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
@@ -16,10 +17,14 @@ class _LoginScreenState extends State<LoginScreen> {
   final _passCtrl = TextEditingController();
   final _emailFocus = FocusNode();
   final _passFocus = FocusNode();
+
   String _selectedRole = 'ciudadano';
   bool _obscure = true;
   String? _emailError;
   String? _passError;
+  bool _showSuccess = false;
+  bool _showError = false;
+  String _errorMsg = '';
 
   final _roles = [
     {
@@ -74,134 +79,16 @@ class _LoginScreenState extends State<LoginScreen> {
     return null;
   }
 
-  void _showValidationDialog() {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 360,
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.orange.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.warning_amber_outlined,
-                    color: Colors.orange.shade700, size: 44),
-              ),
-              const SizedBox(height: 16),
-              const Text('Campos incompletos',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 10),
-              const Text(
-                'Por favor ingresa tu correo y contraseña para continuar.',
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: AppTheme.textSecondary, fontSize: 14, height: 1.5),
-              ),
-              const SizedBox(height: 24),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  onPressed: () => Navigator.of(ctx).pop(),
-                  child: const Text('Entendido'),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showAuthErrorDialog(String message,
-      {bool isPasswordError = false}) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Container(
-          width: 380,
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: Colors.red.shade50,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  isPasswordError
-                      ? Icons.lock_outline
-                      : Icons.email_outlined,
-                  color: Colors.red.shade600,
-                  size: 44,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                isPasswordError
-                    ? 'Contraseña incorrecta'
-                    : 'Correo no encontrado',
-                style: const TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 10),
-              Text(
-                message,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: Colors.red.shade700,
-                    fontSize: 14,
-                    height: 1.5),
-              ),
-              const SizedBox(height: 24),
-              Row(children: [
-                Expanded(
-                  child: OutlinedButton(
-                    onPressed: () => Navigator.of(ctx).pop(),
-                    child: const Text('Intentar de nuevo'),
-                  ),
-                ),
-                if (!isPasswordError) ...[
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: () {
-                        Navigator.of(ctx).pop();
-                        context.go('/register');
-                      },
-                      child: const Text('Registrarse'),
-                    ),
-                  ),
-                ],
-              ]),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Future<void> _login() async {
     setState(() {
       _emailError = null;
       _passError = null;
+      _showSuccess = false;
+      _showError = false;
     });
 
     final isValid = _formKey.currentState!.validate();
-    if (!isValid) {
-      _showValidationDialog();
-      return;
-    }
+    if (!isValid) return;
 
     final auth = context.read<AuthProvider>();
     final result = await auth.signIn(
@@ -209,40 +96,267 @@ class _LoginScreenState extends State<LoginScreen> {
       _passCtrl.text,
     );
 
-    if (!result.success && mounted) {
+    if (!mounted) return;
+
+    if (result.success) {
+      final userName = auth.user?.fullName.split(' ').first ?? '';
+      setState(() => _showSuccess = true);
+      // GoRouter redirige solo cuando AuthStatus cambia a authenticated
+    } else {
       if (result.field == 'password') {
         setState(() {
           _passError = auth.errorMessage;
-          _passCtrl.clear();
+          _showError = true;
+          _errorMsg = auth.errorMessage ?? 'Contraseña incorrecta. Inténtalo de nuevo.';
         });
+        _passCtrl.clear();
         _formKey.currentState!.validate();
-        _showAuthErrorDialog(
-          auth.errorMessage ?? 'Contraseña incorrecta',
-          isPasswordError: true,
-        );
         Future.delayed(const Duration(milliseconds: 300), () {
-          _passFocus.requestFocus();
+          if (mounted) _passFocus.requestFocus();
         });
       } else if (result.field == 'email') {
-        setState(() => _emailError = auth.errorMessage);
+        setState(() {
+          _emailError = auth.errorMessage;
+          _showError = true;
+          _errorMsg = auth.errorMessage ?? 'No existe una cuenta con este correo.';
+        });
         _formKey.currentState!.validate();
-        _showAuthErrorDialog(auth.errorMessage ?? 'Correo no encontrado');
       } else {
-        _showAuthErrorDialog(auth.errorMessage ?? 'Error de autenticación');
+        setState(() {
+          _showError = true;
+          _errorMsg = auth.errorMessage ?? 'Error de conexión. Verifica tu internet.';
+        });
       }
     }
+  }
+
+  Widget _buildForm(BuildContext context, bool isLoading, bool isMobile) {
+    final auth = context.watch<AuthProvider>();
+    final userName = _showSuccess
+        ? (auth.user?.fullName.split(' ').first ?? '')
+        : '';
+
+    return SingleChildScrollView(
+      padding: EdgeInsets.symmetric(
+        horizontal: isMobile ? 24 : 48,
+        vertical: isMobile ? 32 : 40,
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (isMobile) ...[
+              Row(children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryGreen.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: const Icon(Icons.recycling,
+                      color: AppTheme.primaryGreen, size: 20),
+                ),
+                const SizedBox(width: 8),
+                const Text('EcoBogotá',
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 16,
+                        color: AppTheme.primaryGreen)),
+              ]),
+              const SizedBox(height: 24),
+            ],
+
+            const Text('Inicia sesión',
+                style: TextStyle(fontSize: 28, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 6),
+            const Text('Accede a tu panel personalizado según tu rol.',
+                style: TextStyle(color: AppTheme.textSecondary)),
+            const SizedBox(height: 24),
+
+            // ── Banner éxito ──────────────────────────────────────
+            if (_showSuccess) ...[
+              _BannerFeedback(
+                type: _FeedbackType.success,
+                message: userName.isNotEmpty
+                    ? '¡Bienvenido, $userName! Ingresando a tu panel...'
+                    : '¡Inicio de sesión exitoso! Ingresando...',
+                trailing: const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Color(0xFF059669)),
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // ── Banner error ──────────────────────────────────────
+            if (_showError) ...[
+              _BannerFeedback(
+                type: _FeedbackType.error,
+                message: _errorMsg,
+                onDismiss: () => setState(() => _showError = false),
+                actionLabel: _errorMsg.toLowerCase().contains('cuenta') ||
+                        _errorMsg.toLowerCase().contains('correo')
+                    ? 'Regístrate aquí →'
+                    : null,
+                onAction: _errorMsg.toLowerCase().contains('cuenta') ||
+                        _errorMsg.toLowerCase().contains('correo')
+                    ? () => context.go('/register')
+                    : null,
+              ),
+              const SizedBox(height: 16),
+            ],
+
+            // ── Selector de rol ───────────────────────────────────
+            const Text('Selecciona tu rol',
+                style:
+                    TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+            const SizedBox(height: 10),
+
+            ..._roles.map((r) => _RoleCard(
+                  value: r['value'] as String,
+                  label: r['label'] as String,
+                  sub: r['sub'] as String,
+                  icon: r['icon'] as IconData,
+                  selected: _selectedRole == r['value'],
+                  onTap: () => setState(() {
+                    _selectedRole = r['value'] as String;
+                    _emailError = null;
+                    _passError = null;
+                    _showError = false;
+                    _showSuccess = false;
+                  }),
+                )),
+            const SizedBox(height: 20),
+
+            // ── Email ─────────────────────────────────────────────
+            const Text('Correo electrónico',
+                style:
+                    TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _emailCtrl,
+              focusNode: _emailFocus,
+              keyboardType: TextInputType.emailAddress,
+              enabled: !isLoading && !_showSuccess,
+              onChanged: (_) => setState(() => _emailError = null),
+              validator: _validateEmail,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              decoration: InputDecoration(
+                hintText: _roles.firstWhere(
+                    (r) => r['value'] == _selectedRole)['hint'] as String,
+                prefixIcon: const Icon(Icons.email_outlined, size: 18),
+              ),
+            ),
+            const SizedBox(height: 14),
+
+            // ── Password ──────────────────────────────────────────
+            const Text('Contraseña',
+                style:
+                    TextStyle(fontWeight: FontWeight.w500, fontSize: 13)),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _passCtrl,
+              focusNode: _passFocus,
+              obscureText: _obscure,
+              enabled: !isLoading && !_showSuccess,
+              onChanged: (_) => setState(() => _passError = null),
+              validator: _validatePassword,
+              autovalidateMode: AutovalidateMode.onUserInteraction,
+              decoration: InputDecoration(
+                hintText: '••••••••',
+                prefixIcon: const Icon(Icons.lock_outline, size: 18),
+                suffixIcon: IconButton(
+                  icon: Icon(
+                    _obscure
+                        ? Icons.visibility_off_outlined
+                        : Icons.visibility_outlined,
+                    size: 18,
+                  ),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              onFieldSubmitted: (_) =>
+                  (!isLoading && !_showSuccess) ? _login() : null,
+            ),
+            const SizedBox(height: 24),
+
+            // ── Botón ─────────────────────────────────────────────
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: (isLoading || _showSuccess) ? null : _login,
+                child: isLoading || _showSuccess
+                    ? const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          SizedBox(
+                            height: 18,
+                            width: 18,
+                            child: CircularProgressIndicator(
+                                color: Colors.white, strokeWidth: 2),
+                          ),
+                          SizedBox(width: 10),
+                          Text('Ingresando...'),
+                        ],
+                      )
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Iniciar sesión'),
+                          SizedBox(width: 8),
+                          Icon(Icons.arrow_forward, size: 18),
+                        ]),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            Center(
+              child: GestureDetector(
+                onTap: () => context.go('/register'),
+                child: RichText(
+                  text: const TextSpan(
+                    style: TextStyle(
+                        color: AppTheme.textSecondary, fontSize: 14),
+                    children: [
+                      TextSpan(text: '¿No tienes cuenta? '),
+                      TextSpan(
+                        text: 'Regístrate aquí',
+                        style: TextStyle(
+                            color: AppTheme.primaryGreen,
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isLoading = auth.status == AuthStatus.loading;
+    final isMobile = MediaQuery.of(context).size.width < 800;
+
+    if (isMobile) {
+      return Scaffold(
+        backgroundColor: Colors.white,
+        body: SafeArea(child: _buildForm(context, isLoading, true)),
+      );
+    }
 
     return Scaffold(
       backgroundColor: AppTheme.bgLight,
       body: Row(
         children: [
-          // Panel izquierdo verde
+          // Panel izquierdo
           Expanded(
             child: Container(
               color: AppTheme.primaryGreen,
@@ -321,148 +435,119 @@ class _LoginScreenState extends State<LoginScreen> {
           Container(
             width: 500,
             color: Colors.white,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(
-                  horizontal: 48, vertical: 40),
-              child: Form(
-                key: _formKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text('Inicia sesión',
-                        style: TextStyle(
-                            fontSize: 28, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 6),
-                    const Text(
-                        'Accede a tu panel personalizado según tu rol.',
-                        style:
-                            TextStyle(color: AppTheme.textSecondary)),
-                    const SizedBox(height: 28),
-                    const Text('Selecciona tu rol',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w600, fontSize: 14)),
-                    const SizedBox(height: 10),
+            child: _buildForm(context, isLoading, false),
+          ),
+        ],
+      ),
+    );
+  }
+}
 
-                    ..._roles.map((r) => _RoleCard(
-                          value: r['value'] as String,
-                          label: r['label'] as String,
-                          sub: r['sub'] as String,
-                          icon: r['icon'] as IconData,
-                          selected: _selectedRole == r['value'],
-                          onTap: () => setState(() {
-                            _selectedRole = r['value'] as String;
-                            _emailError = null;
-                            _passError = null;
-                          }),
-                        )),
-                    const SizedBox(height: 20),
+// ── Widgets compartidos ───────────────────────────────────────────────────────
 
-                    // Email
-                    const Text('Correo electrónico',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w500, fontSize: 13)),
-                    const SizedBox(height: 6),
-                    TextFormField(
-                      controller: _emailCtrl,
-                      focusNode: _emailFocus,
-                      keyboardType: TextInputType.emailAddress,
-                      enabled: !isLoading,
-                      onChanged: (_) =>
-                          setState(() => _emailError = null),
-                      validator: _validateEmail,
-                      autovalidateMode: AutovalidateMode.always,
-                      decoration: InputDecoration(
-                        hintText: _roles.firstWhere((r) =>
-                            r['value'] == _selectedRole)['hint'] as String,
-                        prefixIcon:
-                            const Icon(Icons.email_outlined, size: 18),
-                        errorStyle: const TextStyle(fontSize: 12),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
+enum _FeedbackType { success, error, warning, info }
 
-                    // Password
-                    const Text('Contraseña',
-                        style: TextStyle(
-                            fontWeight: FontWeight.w500, fontSize: 13)),
-                    const SizedBox(height: 6),
-                    TextFormField(
-                      controller: _passCtrl,
-                      focusNode: _passFocus,
-                      obscureText: _obscure,
-                      enabled: !isLoading,
-                      onChanged: (_) =>
-                          setState(() => _passError = null),
-                      validator: _validatePassword,
-                      autovalidateMode: AutovalidateMode.always,
-                      decoration: InputDecoration(
-                        hintText: '••••••••',
-                        prefixIcon:
-                            const Icon(Icons.lock_outline, size: 18),
-                        suffixIcon: IconButton(
-                          icon: Icon(
-                            _obscure
-                                ? Icons.visibility_off_outlined
-                                : Icons.visibility_outlined,
-                            size: 18,
-                          ),
-                          onPressed: () =>
-                              setState(() => _obscure = !_obscure),
-                        ),
-                        errorStyle: const TextStyle(fontSize: 12),
-                      ),
-                      onFieldSubmitted: (_) => _login(),
-                    ),
-                    const SizedBox(height: 24),
+class _BannerFeedback extends StatelessWidget {
+  final _FeedbackType type;
+  final String message;
+  final VoidCallback? onDismiss;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+  final Widget? trailing;
 
-                    SizedBox(
-                      width: double.infinity,
-                      child: ElevatedButton(
-                        onPressed: isLoading ? null : _login,
-                        child: isLoading
-                            ? const SizedBox(
-                                height: 20,
-                                width: 20,
-                                child: CircularProgressIndicator(
-                                    color: Colors.white,
-                                    strokeWidth: 2))
-                            : const Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.center,
-                                children: [
-                                  Text('Iniciar sesión'),
-                                  SizedBox(width: 8),
-                                  Icon(Icons.arrow_forward, size: 18),
-                                ]),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Center(
-                      child: GestureDetector(
-                        onTap: () => context.go('/register'),
-                        child: RichText(
-                          text: const TextSpan(
-                            style: TextStyle(
-                                color: AppTheme.textSecondary,
-                                fontSize: 14),
-                            children: [
-                              TextSpan(text: '¿No tienes cuenta? '),
-                              TextSpan(
-                                text: 'Regístrate aquí',
-                                style: TextStyle(
-                                    color: AppTheme.primaryGreen,
-                                    fontWeight: FontWeight.w600),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+  const _BannerFeedback({
+    required this.type,
+    required this.message,
+    this.onDismiss,
+    this.actionLabel,
+    this.onAction,
+    this.trailing,
+  });
+
+  Color get _bg => switch (type) {
+        _FeedbackType.success => const Color(0xFFECFDF5),
+        _FeedbackType.error => const Color(0xFFFEF2F2),
+        _FeedbackType.warning => const Color(0xFFFFFBEB),
+        _FeedbackType.info => const Color(0xFFEFF6FF),
+      };
+
+  Color get _border => switch (type) {
+        _FeedbackType.success => const Color(0xFF6EE7B7),
+        _FeedbackType.error => const Color(0xFFFCA5A5),
+        _FeedbackType.warning => const Color(0xFFFCD34D),
+        _FeedbackType.info => const Color(0xFF93C5FD),
+      };
+
+  Color get _iconColor => switch (type) {
+        _FeedbackType.success => const Color(0xFF059669),
+        _FeedbackType.error => const Color(0xFFDC2626),
+        _FeedbackType.warning => const Color(0xFFD97706),
+        _FeedbackType.info => const Color(0xFF2563EB),
+      };
+
+  Color get _textColor => switch (type) {
+        _FeedbackType.success => const Color(0xFF065F46),
+        _FeedbackType.error => const Color(0xFF7F1D1D),
+        _FeedbackType.warning => const Color(0xFF78350F),
+        _FeedbackType.info => const Color(0xFF1E3A5F),
+      };
+
+  IconData get _icon => switch (type) {
+        _FeedbackType.success => Icons.check_circle_outline,
+        _FeedbackType.error => Icons.error_outline,
+        _FeedbackType.warning => Icons.warning_amber_outlined,
+        _FeedbackType.info => Icons.info_outline,
+      };
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _bg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: _border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(_icon, color: _iconColor, size: 20),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(message,
+                  style: TextStyle(
+                      color: _textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      height: 1.4)),
+            ),
+            if (trailing != null) ...[
+              const SizedBox(width: 8),
+              trailing!,
+            ],
+            if (onDismiss != null) ...[
+              const SizedBox(width: 4),
+              GestureDetector(
+                onTap: onDismiss,
+                child: Icon(Icons.close, size: 16, color: _iconColor),
+              ),
+            ],
+          ]),
+          if (actionLabel != null && onAction != null) ...[
+            const SizedBox(height: 8),
+            GestureDetector(
+              onTap: onAction,
+              child: Text(
+                actionLabel!,
+                style: TextStyle(
+                    color: _iconColor,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    decoration: TextDecoration.underline),
               ),
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -491,13 +576,10 @@ class _RoleCard extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.only(bottom: 8),
-        padding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           border: Border.all(
-            color: selected
-                ? AppTheme.primaryGreen
-                : AppTheme.borderColor,
+            color: selected ? AppTheme.primaryGreen : AppTheme.borderColor,
             width: selected ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(10),
@@ -507,9 +589,8 @@ class _RoleCard extends StatelessWidget {
         ),
         child: Row(children: [
           Icon(icon,
-              color: selected
-                  ? AppTheme.primaryGreen
-                  : AppTheme.textSecondary,
+              color:
+                  selected ? AppTheme.primaryGreen : AppTheme.textSecondary,
               size: 20),
           const SizedBox(width: 12),
           Expanded(
@@ -525,8 +606,7 @@ class _RoleCard extends StatelessWidget {
                             : AppTheme.textPrimary)),
                 Text(sub,
                     style: const TextStyle(
-                        fontSize: 12,
-                        color: AppTheme.textSecondary)),
+                        fontSize: 12, color: AppTheme.textSecondary)),
               ],
             ),
           ),
@@ -535,11 +615,8 @@ class _RoleCard extends StatelessWidget {
               width: 18,
               height: 18,
               decoration: const BoxDecoration(
-                color: AppTheme.primaryGreen,
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check,
-                  color: Colors.white, size: 12),
+                  color: AppTheme.primaryGreen, shape: BoxShape.circle),
+              child: const Icon(Icons.check, color: Colors.white, size: 12),
             ),
         ]),
       ),
@@ -554,8 +631,7 @@ class _StatBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding:
-          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.12),
         borderRadius: BorderRadius.circular(10),
@@ -567,8 +643,7 @@ class _StatBadge extends StatelessWidget {
                 fontSize: 20,
                 fontWeight: FontWeight.w700)),
         Text(label,
-            style: const TextStyle(
-                color: Colors.white60, fontSize: 11)),
+            style: const TextStyle(color: Colors.white60, fontSize: 11)),
       ]),
     );
   }
