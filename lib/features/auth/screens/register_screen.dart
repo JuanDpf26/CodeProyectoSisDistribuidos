@@ -1,0 +1,645 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../../../core/constants/app_constants.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../shared/providers/auth_provider.dart';
+
+class RegisterScreen extends StatefulWidget {
+  const RegisterScreen({super.key});
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
+
+class _RegisterScreenState extends State<RegisterScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _confirmPassCtrl = TextEditingController();
+  final _cedulaCtrl = TextEditingController();
+  final _orgCtrl = TextEditingController();
+  String _selectedRole = 'ciudadano';
+  String _selectedLocalidad = 'Chapinero';
+  bool _obscure = true;
+  bool _obscureConfirm = true;
+  String? _serverError;
+  bool _registerSuccess = false;
+
+  final _roles = [
+    {
+      'value': 'ciudadano',
+      'label': 'Ciudadano',
+      'icon': Icons.person_outline,
+      'desc': 'Reporta puntos críticos en tu zona',
+    },
+    {
+      'value': 'autoridad_ambiental',
+      'label': 'Autoridad Ambiental',
+      'icon': Icons.shield_outlined,
+      'desc': 'Requiere correo @.gov.co',
+    },
+    {
+      'value': 'empresa_recoleccion',
+      'label': 'Empresa de Recolección',
+      'icon': Icons.business_outlined,
+      'desc': 'Requiere NIT de empresa',
+    },
+  ];
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    _confirmPassCtrl.dispose();
+    _cedulaCtrl.dispose();
+    _orgCtrl.dispose();
+    super.dispose();
+  }
+
+  String? _validateName(String? val) {
+    if (val == null || val.trim().isEmpty) return 'El nombre es obligatorio';
+    if (val.trim().split(' ').length < 2) return 'Ingresa nombre y apellido';
+    if (val.trim().length < 5) return 'Nombre muy corto';
+    return null;
+  }
+
+  String? _validateEmail(String? val) {
+    if (val == null || val.isEmpty) return 'El correo es obligatorio';
+    final regex = RegExp(r'^[\w\.\-]+@[\w\.\-]+\.[a-zA-Z]{2,}$');
+    if (!regex.hasMatch(val)) return 'Ingresa un correo válido';
+    if (_selectedRole == 'autoridad_ambiental') {
+      if (!val.endsWith('.gov.co') && !val.endsWith('.gov')) {
+        return 'La autoridad ambiental debe usar correo .gov.co';
+      }
+    }
+    if (_selectedRole == 'empresa_recoleccion') {
+      if (val.endsWith('.gov.co') || val.endsWith('.gov')) {
+        return 'Las empresas no usan correo gubernamental';
+      }
+    }
+    return null;
+  }
+
+  String? _validatePassword(String? val) {
+    if (val == null || val.isEmpty) return 'La contraseña es obligatoria';
+    if (val.length < 6) return 'Mínimo 6 caracteres';
+    if (!RegExp(r'[0-9]').hasMatch(val)) return 'Debe incluir al menos un número';
+    return null;
+  }
+
+  String? _validateConfirm(String? val) {
+    if (val == null || val.isEmpty) return 'Confirma tu contraseña';
+    if (val != _passCtrl.text) return 'Las contraseñas no coinciden';
+    return null;
+  }
+
+  String? _validateCedula(String? val) {
+    if (_selectedRole != 'ciudadano') return null;
+    if (val == null || val.isEmpty) return 'La cédula es obligatoria';
+    if (!RegExp(r'^\d{6,10}$').hasMatch(val)) {
+      return 'Cédula inválida (6-10 dígitos)';
+    }
+    return null;
+  }
+
+  String? _validateOrg(String? val) {
+    if (_selectedRole == 'ciudadano') return null;
+    if (val == null || val.trim().isEmpty) {
+      return _selectedRole == 'autoridad_ambiental'
+          ? 'Ingresa la entidad gubernamental'
+          : 'Ingresa el nombre o NIT de la empresa';
+    }
+    return null;
+  }
+
+  Future<void> _register() async {
+    setState(() => _serverError = null);
+    if (!_formKey.currentState!.validate()) return;
+
+    final auth = context.read<AuthProvider>();
+    final result = await auth.signUp(
+      email: _emailCtrl.text.trim(),
+      password: _passCtrl.text,
+      fullName: _nameCtrl.text.trim(),
+      role: _selectedRole,
+      cedula: _cedulaCtrl.text.isEmpty ? null : _cedulaCtrl.text.trim(),
+      localidad: _selectedLocalidad,
+    );
+
+    if (!mounted) return;
+
+    if (result.success) {
+      setState(() => _registerSuccess = true);
+    } else {
+      setState(() => _serverError = result.error);
+      // Si el error es de correo duplicado, enfocar el campo email
+      if (result.error?.contains('ya está registrado') == true) {
+        _formKey.currentState!.validate();
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthProvider>();
+    final isLoading = auth.status == AuthStatus.loading;
+
+    // Pantalla de éxito
+    if (_registerSuccess) {
+      return Scaffold(
+        backgroundColor: const Color(0xFFF0F7F0),
+        body: Center(
+          child: Container(
+            width: 440,
+            padding: const EdgeInsets.all(48),
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppTheme.borderColor),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryGreen.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.check_circle_outline,
+                      color: AppTheme.primaryGreen, size: 48),
+                ),
+                const SizedBox(height: 24),
+                const Text('¡Cuenta creada!',
+                    style: TextStyle(
+                        fontSize: 24, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                Text(
+                  _selectedRole == 'ciudadano'
+                      ? 'Tu cuenta ha sido creada exitosamente. Ya puedes iniciar sesión.'
+                      : 'Tu cuenta ha sido creada. Un administrador la verificará antes de activarla.',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: AppTheme.textSecondary, height: 1.5),
+                ),
+                const SizedBox(height: 32),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => context.go('/login'),
+                    child: const Text('Ir a iniciar sesión'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Scaffold(
+      backgroundColor: const Color(0xFFF0F7F0),
+      body: Center(
+        child: Container(
+          width: 620,
+          margin: const EdgeInsets.symmetric(vertical: 32),
+          padding: const EdgeInsets.all(36),
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: AppTheme.borderColor),
+          ),
+          child: Form(
+            key: _formKey,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Back
+                  GestureDetector(
+                    onTap: () => context.go('/login'),
+                    child: const Row(children: [
+                      Icon(Icons.arrow_back,
+                          size: 18, color: AppTheme.textSecondary),
+                      SizedBox(width: 6),
+                      Text('Volver al inicio de sesión',
+                          style: TextStyle(
+                              color: AppTheme.textSecondary, fontSize: 13)),
+                    ]),
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Header
+                  Row(children: [
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryGreen.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: const Icon(Icons.recycling,
+                          color: AppTheme.primaryGreen, size: 24),
+                    ),
+                    const SizedBox(width: 12),
+                    const Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('NUEVA CUENTA',
+                            style: TextStyle(
+                                color: AppTheme.primaryGreen,
+                                fontSize: 10,
+                                letterSpacing: 1.2,
+                                fontWeight: FontWeight.w600)),
+                        Text('Únete a la red ciudadana',
+                            style: TextStyle(
+                                fontSize: 20, fontWeight: FontWeight.w700)),
+                      ],
+                    ),
+                  ]),
+                  const SizedBox(height: 4),
+                  const Text(
+                      'Selecciona tu rol y completa tus datos para empezar.',
+                      style: TextStyle(
+                          color: AppTheme.textSecondary, fontSize: 13)),
+                  const SizedBox(height: 24),
+
+                  // Error del servidor
+                  if (_serverError != null)
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.red.shade200),
+                      ),
+                      child: Row(children: [
+                        Icon(Icons.error_outline,
+                            size: 18, color: Colors.red.shade700),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(_serverError!,
+                              style: TextStyle(
+                                  fontSize: 13, color: Colors.red.shade700)),
+                        ),
+                        if (_serverError!.contains('ya está registrado'))
+                          GestureDetector(
+                            onTap: () => context.go('/login'),
+                            child: Text(' Iniciar sesión →',
+                                style: TextStyle(
+                                    fontSize: 13,
+                                    color: AppTheme.primaryGreen,
+                                    fontWeight: FontWeight.w600)),
+                          ),
+                      ]),
+                    ),
+
+                  // Roles
+                  const Text('Tipo de cuenta',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w600, fontSize: 13)),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: _roles.map((r) {
+                      final isSelected = _selectedRole == r['value'];
+                      return Expanded(
+                        child: GestureDetector(
+                          onTap: () => setState(() {
+                            _selectedRole = r['value'] as String;
+                            _emailCtrl.clear();
+                            _serverError = null;
+                          }),
+                          child: AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            margin: const EdgeInsets.only(right: 8),
+                            padding:
+                                const EdgeInsets.symmetric(vertical: 14),
+                            decoration: BoxDecoration(
+                              border: Border.all(
+                                color: isSelected
+                                    ? AppTheme.primaryGreen
+                                    : AppTheme.borderColor,
+                                width: isSelected ? 2 : 1,
+                              ),
+                              borderRadius: BorderRadius.circular(10),
+                              color: isSelected
+                                  ? AppTheme.primaryGreen.withOpacity(0.04)
+                                  : Colors.white,
+                            ),
+                            child: Column(children: [
+                              Icon(r['icon'] as IconData,
+                                  color: isSelected
+                                      ? AppTheme.primaryGreen
+                                      : AppTheme.textSecondary,
+                                  size: 22),
+                              const SizedBox(height: 6),
+                              Text(r['label'] as String,
+                                  style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: isSelected
+                                          ? AppTheme.primaryGreen
+                                          : AppTheme.textPrimary),
+                                  textAlign: TextAlign.center),
+                              const SizedBox(height: 2),
+                              Text(r['desc'] as String,
+                                  style: const TextStyle(
+                                      fontSize: 10,
+                                      color: AppTheme.textSecondary),
+                                  textAlign: TextAlign.center),
+                            ]),
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Nombre y correo
+                  Row(children: [
+                    Expanded(
+                      child: _Field(
+                        label: 'Nombre completo *',
+                        hint: 'María Fernanda Rojas',
+                        controller: _nameCtrl,
+                        validator: _validateName,
+                        icon: Icons.person_outline,
+                        enabled: !isLoading,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _Field(
+                        label: 'Correo electrónico *',
+                        hint: _selectedRole == 'autoridad_ambiental'
+                            ? 'usuario@entidad.gov.co'
+                            : _selectedRole == 'empresa_recoleccion'
+                                ? 'operador@empresa.com'
+                                : 'correo@ejemplo.com',
+                        controller: _emailCtrl,
+                        validator: _validateEmail,
+                        icon: Icons.email_outlined,
+                        keyboardType: TextInputType.emailAddress,
+                        enabled: !isLoading,
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+
+                  // Contraseñas
+                  Row(children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Contraseña *',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w500, fontSize: 13)),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _passCtrl,
+                            obscureText: _obscure,
+                            enabled: !isLoading,
+                            validator: _validatePassword,
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            decoration: InputDecoration(
+                              hintText: 'Mínimo 6 + un número',
+                              prefixIcon: const Icon(Icons.lock_outline,
+                                  size: 18),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscure
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 18,
+                                ),
+                                onPressed: () =>
+                                    setState(() => _obscure = !_obscure),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Confirmar contraseña *',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w500, fontSize: 13)),
+                          const SizedBox(height: 6),
+                          TextFormField(
+                            controller: _confirmPassCtrl,
+                            obscureText: _obscureConfirm,
+                            enabled: !isLoading,
+                            validator: _validateConfirm,
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            decoration: InputDecoration(
+                              hintText: 'Repite tu contraseña',
+                              prefixIcon: const Icon(Icons.lock_outline,
+                                  size: 18),
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscureConfirm
+                                      ? Icons.visibility_off_outlined
+                                      : Icons.visibility_outlined,
+                                  size: 18,
+                                ),
+                                onPressed: () => setState(() =>
+                                    _obscureConfirm = !_obscureConfirm),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 14),
+
+                  // Campos por rol
+                  if (_selectedRole == 'ciudadano')
+                    Row(children: [
+                      Expanded(
+                        child: _Field(
+                          label: 'Cédula de ciudadanía *',
+                          hint: '1234567890',
+                          controller: _cedulaCtrl,
+                          validator: _validateCedula,
+                          icon: Icons.badge_outlined,
+                          keyboardType: TextInputType.number,
+                          enabled: !isLoading,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text('Localidad de residencia',
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 13)),
+                            const SizedBox(height: 6),
+                            DropdownButtonFormField<String>(
+                              value: _selectedLocalidad,
+                              decoration: const InputDecoration(),
+                              items: AppConstants.localidades
+                                  .map((l) => DropdownMenuItem(
+                                      value: l,
+                                      child: Text(l,
+                                          style: const TextStyle(
+                                              fontSize: 13))))
+                                  .toList(),
+                              onChanged: isLoading
+                                  ? null
+                                  : (v) => setState(
+                                      () => _selectedLocalidad = v!),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ]),
+
+                  if (_selectedRole != 'ciudadano')
+                    _Field(
+                      label: _selectedRole == 'autoridad_ambiental'
+                          ? 'Entidad gubernamental *'
+                          : 'Nombre o NIT de la empresa *',
+                      hint: _selectedRole == 'autoridad_ambiental'
+                          ? 'Ej. Secretaría Distrital de Ambiente'
+                          : 'Ej. Empresa XYZ S.A.S o NIT 900123456',
+                      controller: _orgCtrl,
+                      validator: _validateOrg,
+                      icon: _selectedRole == 'autoridad_ambiental'
+                          ? Icons.account_balance_outlined
+                          : Icons.business_outlined,
+                      enabled: !isLoading,
+                    ),
+
+                  const SizedBox(height: 20),
+
+                  // Banner info para roles no ciudadano
+                  if (_selectedRole != 'ciudadano')
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFFF7ED),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: const Color(0xFFFED7AA)),
+                      ),
+                      child: Row(children: [
+                        const Icon(Icons.info_outline,
+                            size: 16, color: Color(0xFFD97706)),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _selectedRole == 'autoridad_ambiental'
+                                ? 'Tu cuenta será verificada por el administrador antes de activarse.'
+                                : 'Tu empresa será verificada antes de poder atender reportes.',
+                            style: const TextStyle(
+                                fontSize: 12, color: Color(0xFF92400E)),
+                          ),
+                        ),
+                      ]),
+                    ),
+
+                  // Botón
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: isLoading ? null : _register,
+                      child: isLoading
+                          ? const SizedBox(
+                              height: 20,
+                              width: 20,
+                              child: CircularProgressIndicator(
+                                  color: Colors.white, strokeWidth: 2))
+                          : const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text('Crear cuenta'),
+                                SizedBox(width: 8),
+                                Icon(Icons.arrow_forward, size: 18),
+                              ]),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Center(
+                    child: GestureDetector(
+                      onTap: () => context.go('/login'),
+                      child: RichText(
+                        text: const TextSpan(
+                          style: TextStyle(
+                              color: AppTheme.textSecondary, fontSize: 14),
+                          children: [
+                            TextSpan(text: '¿Ya tienes cuenta? '),
+                            TextSpan(
+                              text: 'Inicia sesión',
+                              style: TextStyle(
+                                  color: AppTheme.primaryGreen,
+                                  fontWeight: FontWeight.w600),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Field extends StatelessWidget {
+  final String label, hint;
+  final TextEditingController controller;
+  final String? Function(String?)? validator;
+  final IconData icon;
+  final TextInputType? keyboardType;
+  final bool enabled;
+
+  const _Field({
+    required this.label,
+    required this.hint,
+    required this.controller,
+    this.validator,
+    required this.icon,
+    this.keyboardType,
+    this.enabled = true,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontWeight: FontWeight.w500, fontSize: 13)),
+        const SizedBox(height: 6),
+        TextFormField(
+          controller: controller,
+          validator: validator,
+          keyboardType: keyboardType,
+          enabled: enabled,
+          autovalidateMode: AutovalidateMode.onUserInteraction,
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixIcon: Icon(icon, size: 18),
+          ),
+        ),
+      ],
+    );
+  }
+}

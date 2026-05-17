@@ -1,0 +1,112 @@
+syntax = "proto3";
+package ecobogota;
+
+service ReportService {
+  rpc CreateReport (ReportRequest) returns (ReportResponse);
+  rpc GetReports (GetReportsRequest) returns (GetReportsResponse);
+  rpc UpdateStatus (UpdateStatusRequest) returns (ReportResponse);
+}
+
+service AlertService {
+  rpc CreateAlert (AlertRequest) returns (AlertResponse);
+  rpc GetAlerts (GetAlertsRequest) returns (GetAlertsResponse);
+}
+
+service AnalyticsService {
+  rpc GetStats (StatsRequest) returns (StatsResponse);
+}
+
+message ReportRequest {
+  string title = 1;
+  string description = 2;
+  string waste_type = 3;
+  string urgency_level = 4;
+  string localidad = 5;
+  string address = 6;
+  string citizen_id = 7;
+  string image_url = 8;
+}
+
+message ReportResponse {
+  string id = 1;
+  string report_code = 2;
+  string status = 3;
+  string message = 4;
+  bool success = 5;
+}
+
+message GetReportsRequest {
+  string status = 1;
+  string localidad = 2;
+  int32 limit = 3;
+  int32 offset = 4;
+}
+
+message GetReportsResponse {
+  repeated ReportItem reports = 1;
+  int32 total = 2;
+}
+
+message ReportItem {
+  string id = 1;
+  string report_code = 2;
+  string title = 3;
+  string status = 4;
+  string urgency_level = 5;
+  string localidad = 6;
+  string address = 7;
+  string waste_type = 8;
+  string created_at = 9;
+}
+
+message UpdateStatusRequest {
+  string report_id = 1;
+  string new_status = 2;
+  string changed_by = 3;
+  string notes = 4;
+}
+
+message AlertRequest {
+  string report_id = 1;
+  string title = 2;
+  string description = 3;
+  string priority = 4;
+  string localidad = 5;
+  string address = 6;
+}
+
+message AlertResponse {
+  string id = 1;
+  bool success = 2;
+  string message = 3;
+}
+
+message GetAlertsRequest {
+  bool active_only = 1;
+}
+
+message GetAlertsResponse {
+  repeated AlertItem alerts = 1;
+}
+
+message AlertItem {
+  string id = 1;
+  string title = 2;
+  string description = 3;
+  string priority = 4;
+  string localidad = 5;
+  bool is_active = 6;
+  string created_at = 7;
+}
+
+message StatsRequest {
+  string period = 1;
+}
+
+message StatsResponse {
+  int32 total_reports = 1;
+  int32 resolved_reports = 2;
+  int32 active_alerts = 3;
+  float resolution_rate = 4;
+  int32 active_localidades = 5;
+}
