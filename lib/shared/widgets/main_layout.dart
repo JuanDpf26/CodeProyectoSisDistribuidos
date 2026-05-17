@@ -10,13 +10,11 @@ class MainLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.watch<AuthProvider>();
     final location = GoRouterState.of(context).matchedLocation;
-
     return Scaffold(
       body: Row(
         children: [
-          _Sidebar(currentLocation: location, user: auth.user),
+          _Sidebar(currentLocation: location),
           Expanded(child: child),
         ],
       ),
@@ -26,12 +24,13 @@ class MainLayout extends StatelessWidget {
 
 class _Sidebar extends StatelessWidget {
   final String currentLocation;
-  final dynamic user;
-  const _Sidebar({required this.currentLocation, this.user});
+  const _Sidebar({required this.currentLocation});
 
   @override
   Widget build(BuildContext context) {
-    final auth = context.read<AuthProvider>();
+    final auth = context.watch<AuthProvider>();
+    final user = auth.user;
+
     return Container(
       width: 240,
       color: Colors.white,
@@ -43,64 +42,150 @@ class _Sidebar extends StatelessWidget {
             child: Row(
               children: [
                 Container(
-                  width: 32, height: 32,
+                  width: 32,
+                  height: 32,
                   decoration: BoxDecoration(
                     color: AppTheme.primaryGreen,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(Icons.location_on, color: Colors.white, size: 18),
+                  child: const Icon(Icons.location_on,
+                      color: Colors.white, size: 18),
                 ),
                 const SizedBox(width: 10),
-                const Text('EcoBogotá',
-                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18,
-                    color: AppTheme.primaryGreen)),
+                const Text(
+                  'EcoBogotá',
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 18,
+                      color: AppTheme.primaryGreen),
+                ),
               ],
             ),
           ),
           const Divider(height: 1),
           const SizedBox(height: 8),
+
           // Nav items
-          _NavItem(icon: Icons.dashboard_outlined, label: 'Dashboard', route: '/dashboard', current: currentLocation),
-          _NavItem(icon: Icons.add_location_outlined, label: 'Reportar', route: '/reportar', current: currentLocation),
-          _NavItem(icon: Icons.list_alt_outlined, label: 'Reportes', route: '/reportes', current: currentLocation),
-          _NavItem(icon: Icons.warning_amber_outlined, label: 'Alertas', route: '/alertas', current: currentLocation),
-          _NavItem(icon: Icons.bar_chart_outlined, label: 'Estadísticas', route: '/estadisticas', current: currentLocation),
-          _NavItem(icon: Icons.history_outlined, label: 'Historial', route: '/historial', current: currentLocation),
-          _NavItem(icon: Icons.account_tree_outlined, label: 'Arquitectura', route: '/arquitectura', current: currentLocation),
+          _NavItem(
+            icon: Icons.dashboard_outlined,
+            label: 'Dashboard',
+            route: '/dashboard',
+            current: currentLocation,
+          ),
+          _NavItem(
+            icon: Icons.add_location_outlined,
+            label: 'Reportar',
+            route: '/reportar',
+            current: currentLocation,
+          ),
+          _NavItem(
+            icon: Icons.list_alt_outlined,
+            label: 'Reportes',
+            route: '/reportes',
+            current: currentLocation,
+          ),
+          _NavItem(
+            icon: Icons.warning_amber_outlined,
+            label: 'Alertas',
+            route: '/alertas',
+            current: currentLocation,
+          ),
+          _NavItem(
+            icon: Icons.bar_chart_outlined,
+            label: 'Estadísticas',
+            route: '/estadisticas',
+            current: currentLocation,
+          ),
+          _NavItem(
+            icon: Icons.history_outlined,
+            label: 'Historial',
+            route: '/historial',
+            current: currentLocation,
+          ),
+          _NavItem(
+            icon: Icons.account_tree_outlined,
+            label: 'Arquitectura',
+            route: '/arquitectura',
+            current: currentLocation,
+          ),
+
           const Spacer(),
           const Divider(height: 1),
-          // User info
+
+          // Usuario actual
           Padding(
             padding: const EdgeInsets.all(16),
             child: Row(
               children: [
-                CircleAvatar(
-                  radius: 18,
-                  backgroundColor: AppTheme.primaryGreen.withOpacity(0.1),
-                  child: Text(user?.initials ?? 'U',
-                    style: const TextStyle(color: AppTheme.primaryGreen, fontWeight: FontWeight.w600)),
+                // Avatar con iniciales
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryGreen.withOpacity(0.1),
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: AppTheme.primaryGreen.withOpacity(0.2),
+                    ),
+                  ),
+                  child: Center(
+                    child: Text(
+                      user?.initials ?? 'U',
+                      style: const TextStyle(
+                        color: AppTheme.primaryGreen,
+                        fontWeight: FontWeight.w700,
+                        fontSize: 13,
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(user?.fullName ?? '', style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600), overflow: TextOverflow.ellipsis),
-                      Text(user?.roleLabel ?? '', style: const TextStyle(fontSize: 11, color: AppTheme.textSecondary)),
+                      Text(
+                        user?.fullName ?? 'Usuario',
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                        maxLines: 1,
+                      ),
+                      Text(
+                        user?.roleLabel ?? 'Ciudadano',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: AppTheme.textSecondary,
+                        ),
+                      ),
                     ],
                   ),
                 ),
               ],
             ),
           ),
-          ListTile(
-            leading: const Icon(Icons.logout, size: 18, color: AppTheme.textSecondary),
-            title: const Text('Cerrar Sesión', style: TextStyle(fontSize: 13, color: AppTheme.textSecondary)),
-            onTap: () async {
-              await auth.signOut();
-            },
+
+          // Cerrar sesión
+          Padding(
+            padding: const EdgeInsets.only(left: 8, right: 8, bottom: 12),
+            child: ListTile(
+              dense: true,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(8)),
+              leading: const Icon(Icons.logout,
+                  size: 18, color: AppTheme.textSecondary),
+              title: const Text(
+                'Cerrar Sesión',
+                style: TextStyle(
+                    fontSize: 13, color: AppTheme.textSecondary),
+              ),
+              onTap: () async {
+                await auth.signOut();
+              },
+            ),
           ),
-          const SizedBox(height: 8),
         ],
       ),
     );
@@ -112,7 +197,13 @@ class _NavItem extends StatelessWidget {
   final String label;
   final String route;
   final String current;
-  const _NavItem({required this.icon, required this.label, required this.route, required this.current});
+
+  const _NavItem({
+    required this.icon,
+    required this.label,
+    required this.route,
+    required this.current,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -120,19 +211,31 @@ class _NavItem extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       decoration: BoxDecoration(
-        color: isActive ? AppTheme.primaryGreen.withOpacity(0.08) : Colors.transparent,
+        color: isActive
+            ? AppTheme.primaryGreen.withOpacity(0.08)
+            : Colors.transparent,
         borderRadius: BorderRadius.circular(8),
       ),
       child: ListTile(
         dense: true,
-        leading: Icon(icon, size: 20,
-          color: isActive ? AppTheme.primaryGreen : AppTheme.textSecondary),
-        title: Text(label,
+        leading: Icon(
+          icon,
+          size: 20,
+          color: isActive
+              ? AppTheme.primaryGreen
+              : AppTheme.textSecondary,
+        ),
+        title: Text(
+          label,
           style: TextStyle(
             fontSize: 14,
-            fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-            color: isActive ? AppTheme.primaryGreen : AppTheme.textPrimary,
-          )),
+            fontWeight:
+                isActive ? FontWeight.w600 : FontWeight.w400,
+            color: isActive
+                ? AppTheme.primaryGreen
+                : AppTheme.textPrimary,
+          ),
+        ),
         onTap: () => context.go(route),
       ),
     );

@@ -15,7 +15,6 @@ class SupabaseService {
   static Session? get currentSession => client.auth.currentSession;
   static bool get isAuthenticated => currentUser != null;
 
-  // Auth
   static Future<AuthResponse> signUp({
     required String email,
     required String password,
@@ -24,7 +23,7 @@ class SupabaseService {
     String? cedula,
     String? localidad,
   }) async {
-    return await client.auth.signUp(
+    final response = await client.auth.signUp(
       email: email,
       password: password,
       data: {
@@ -34,6 +33,25 @@ class SupabaseService {
         'localidad': localidad,
       },
     );
+
+    // Si el usuario se creó pero necesita confirmación,
+    // insertamos el perfil manualmente
+    if (response.user != null) {
+      try {
+        await client.from('profiles').upsert({
+          'id': response.user!.id,
+          'full_name': fullName,
+          'email': email,
+          'role': role,
+          'cedula': cedula,
+          'localidad': localidad ?? 'Bogotá',
+        });
+      } catch (e) {
+        print('Perfil ya existe o error: $e');
+      }
+    }
+
+    return response;
   }
 
   static Future<AuthResponse> signIn({

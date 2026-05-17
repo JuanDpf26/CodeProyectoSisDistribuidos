@@ -63,23 +63,145 @@ class _LoginScreenState extends State<LoginScreen> {
         return 'La autoridad ambiental debe usar correo .gov.co';
       }
     }
+    if (_emailError != null) return _emailError;
     return null;
   }
 
   String? _validatePassword(String? val) {
     if (val == null || val.isEmpty) return 'La contraseña es obligatoria';
     if (val.length < 6) return 'Mínimo 6 caracteres';
+    if (_passError != null) return _passError;
     return null;
   }
 
+  void _showValidationDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 360,
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.warning_amber_outlined,
+                    color: Colors.orange.shade700, size: 44),
+              ),
+              const SizedBox(height: 16),
+              const Text('Campos incompletos',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              const Text(
+                'Por favor ingresa tu correo y contraseña para continuar.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: AppTheme.textSecondary, fontSize: 14, height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Entendido'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showAuthErrorDialog(String message,
+      {bool isPasswordError = false}) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 380,
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  isPasswordError
+                      ? Icons.lock_outline
+                      : Icons.email_outlined,
+                  color: Colors.red.shade600,
+                  size: 44,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                isPasswordError
+                    ? 'Contraseña incorrecta'
+                    : 'Correo no encontrado',
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.red.shade700,
+                    fontSize: 14,
+                    height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Intentar de nuevo'),
+                  ),
+                ),
+                if (!isPasswordError) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        context.go('/register');
+                      },
+                      child: const Text('Registrarse'),
+                    ),
+                  ),
+                ],
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _login() async {
-    // Limpiar errores anteriores del servidor
     setState(() {
       _emailError = null;
       _passError = null;
     });
 
-    if (!_formKey.currentState!.validate()) return;
+    final isValid = _formKey.currentState!.validate();
+    if (!isValid) {
+      _showValidationDialog();
+      return;
+    }
 
     final auth = context.read<AuthProvider>();
     final result = await auth.signIn(
@@ -88,34 +210,26 @@ class _LoginScreenState extends State<LoginScreen> {
     );
 
     if (!result.success && mounted) {
-      setState(() {
-        if (result.field == 'password') {
+      if (result.field == 'password') {
+        setState(() {
           _passError = auth.errorMessage;
-          // NO borramos el email
           _passCtrl.clear();
+        });
+        _formKey.currentState!.validate();
+        _showAuthErrorDialog(
+          auth.errorMessage ?? 'Contraseña incorrecta',
+          isPasswordError: true,
+        );
+        Future.delayed(const Duration(milliseconds: 300), () {
           _passFocus.requestFocus();
-        } else if (result.field == 'email') {
-          _emailError = auth.errorMessage;
-        } else {
-          // Error general — snackbar
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Row(children: [
-                const Icon(Icons.error_outline, color: Colors.white, size: 18),
-                const SizedBox(width: 8),
-                Expanded(child: Text(auth.errorMessage ?? 'Error')),
-              ]),
-              backgroundColor: Colors.red.shade700,
-              behavior: SnackBarBehavior.floating,
-              margin: const EdgeInsets.all(16),
-              shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
-            ),
-          );
-        }
-      });
-      // Forzar revalidación del form para mostrar errores del servidor
-      _formKey.currentState!.validate();
+        });
+      } else if (result.field == 'email') {
+        setState(() => _emailError = auth.errorMessage);
+        _formKey.currentState!.validate();
+        _showAuthErrorDialog(auth.errorMessage ?? 'Correo no encontrado');
+      } else {
+        _showAuthErrorDialog(auth.errorMessage ?? 'Error de autenticación');
+      }
     }
   }
 
@@ -208,8 +322,8 @@ class _LoginScreenState extends State<LoginScreen> {
             width: 500,
             color: Colors.white,
             child: SingleChildScrollView(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 48, vertical: 40),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: 48, vertical: 40),
               child: Form(
                 key: _formKey,
                 child: Column(
@@ -228,6 +342,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         style: TextStyle(
                             fontWeight: FontWeight.w600, fontSize: 14)),
                     const SizedBox(height: 10),
+
                     ..._roles.map((r) => _RoleCard(
                           value: r['value'] as String,
                           label: r['label'] as String,
@@ -252,16 +367,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       focusNode: _emailFocus,
                       keyboardType: TextInputType.emailAddress,
                       enabled: !isLoading,
-                      onChanged: (_) {
-                        if (_emailError != null) {
-                          setState(() => _emailError = null);
-                        }
-                      },
-                      validator: (val) => _emailError ?? _validateEmail(val),
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      onChanged: (_) =>
+                          setState(() => _emailError = null),
+                      validator: _validateEmail,
+                      autovalidateMode: AutovalidateMode.always,
                       decoration: InputDecoration(
-                        hintText: _roles.firstWhere(
-                            (r) => r['value'] == _selectedRole)['hint'] as String,
+                        hintText: _roles.firstWhere((r) =>
+                            r['value'] == _selectedRole)['hint'] as String,
                         prefixIcon:
                             const Icon(Icons.email_outlined, size: 18),
                         errorStyle: const TextStyle(fontSize: 12),
@@ -279,13 +391,10 @@ class _LoginScreenState extends State<LoginScreen> {
                       focusNode: _passFocus,
                       obscureText: _obscure,
                       enabled: !isLoading,
-                      onChanged: (_) {
-                        if (_passError != null) {
-                          setState(() => _passError = null);
-                        }
-                      },
-                      validator: (val) => _passError ?? _validatePassword(val),
-                      autovalidateMode: AutovalidateMode.onUserInteraction,
+                      onChanged: (_) =>
+                          setState(() => _passError = null),
+                      validator: _validatePassword,
+                      autovalidateMode: AutovalidateMode.always,
                       decoration: InputDecoration(
                         hintText: '••••••••',
                         prefixIcon:
@@ -306,7 +415,6 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 24),
 
-                    // Botón
                     SizedBox(
                       width: double.infinity,
                       child: ElevatedButton(
@@ -316,9 +424,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 height: 20,
                                 width: 20,
                                 child: CircularProgressIndicator(
-                                    color: Colors.white, strokeWidth: 2))
+                                    color: Colors.white,
+                                    strokeWidth: 2))
                             : const Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
+                                mainAxisAlignment:
+                                    MainAxisAlignment.center,
                                 children: [
                                   Text('Iniciar sesión'),
                                   SizedBox(width: 8),
@@ -381,10 +491,13 @@ class _RoleCard extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 200),
         margin: const EdgeInsets.only(bottom: 8),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        padding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           border: Border.all(
-            color: selected ? AppTheme.primaryGreen : AppTheme.borderColor,
+            color: selected
+                ? AppTheme.primaryGreen
+                : AppTheme.borderColor,
             width: selected ? 2 : 1,
           ),
           borderRadius: BorderRadius.circular(10),
@@ -401,19 +514,21 @@ class _RoleCard extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(label,
-                      style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                          color: selected
-                              ? AppTheme.primaryGreen
-                              : AppTheme.textPrimary)),
-                  Text(sub,
-                      style: const TextStyle(
-                          fontSize: 12, color: AppTheme.textSecondary)),
-                ]),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label,
+                    style: TextStyle(
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                        color: selected
+                            ? AppTheme.primaryGreen
+                            : AppTheme.textPrimary)),
+                Text(sub,
+                    style: const TextStyle(
+                        fontSize: 12,
+                        color: AppTheme.textSecondary)),
+              ],
+            ),
           ),
           if (selected)
             Container(
@@ -423,8 +538,8 @@ class _RoleCard extends StatelessWidget {
                 color: AppTheme.primaryGreen,
                 shape: BoxShape.circle,
               ),
-              child:
-                  const Icon(Icons.check, color: Colors.white, size: 12),
+              child: const Icon(Icons.check,
+                  color: Colors.white, size: 12),
             ),
         ]),
       ),
@@ -439,7 +554,8 @@ class _StatBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding:
+          const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
         color: Colors.white.withOpacity(0.12),
         borderRadius: BorderRadius.circular(10),
@@ -451,8 +567,8 @@ class _StatBadge extends StatelessWidget {
                 fontSize: 20,
                 fontWeight: FontWeight.w700)),
         Text(label,
-            style:
-                const TextStyle(color: Colors.white60, fontSize: 11)),
+            style: const TextStyle(
+                color: Colors.white60, fontSize: 11)),
       ]),
     );
   }

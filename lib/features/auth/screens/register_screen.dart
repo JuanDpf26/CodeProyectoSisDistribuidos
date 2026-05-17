@@ -23,8 +23,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String _selectedLocalidad = 'Chapinero';
   bool _obscure = true;
   bool _obscureConfirm = true;
-  String? _serverError;
-  bool _registerSuccess = false;
 
   final _roles = [
     {
@@ -98,9 +96,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   String? _validateCedula(String? val) {
     if (_selectedRole != 'ciudadano') return null;
     if (val == null || val.isEmpty) return 'La cédula es obligatoria';
-    if (!RegExp(r'^\d{6,10}$').hasMatch(val)) {
-      return 'Cédula inválida (6-10 dígitos)';
-    }
+    if (!RegExp(r'^\d{6,10}$').hasMatch(val)) return 'Cédula inválida (6-10 dígitos)';
     return null;
   }
 
@@ -114,9 +110,180 @@ class _RegisterScreenState extends State<RegisterScreen> {
     return null;
   }
 
+  void _showValidationDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 380,
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.orange.shade50,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.warning_amber_outlined,
+                    color: Colors.orange.shade700, size: 44),
+              ),
+              const SizedBox(height: 16),
+              const Text('Campos incompletos',
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              const Text(
+                'Por favor completa todos los campos obligatorios marcados con * antes de continuar.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 14,
+                    height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: const Text('Entendido'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showSuccessDialog() async {
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 420,
+          padding: const EdgeInsets.all(40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(18),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryGreen.withOpacity(0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.check_circle_outline,
+                    color: AppTheme.primaryGreen, size: 52),
+              ),
+              const SizedBox(height: 20),
+              const Text('¡Cuenta creada exitosamente!',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      fontSize: 22, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 12),
+              Text(
+                _selectedRole == 'ciudadano'
+                    ? 'Tu cuenta fue creada. Ya puedes iniciar sesión con tu correo y contraseña.'
+                    : 'Tu cuenta fue creada. Un administrador la verificará antes de activarla.',
+                textAlign: TextAlign.center,
+                style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontSize: 14,
+                    height: 1.6),
+              ),
+              const SizedBox(height: 32),
+              SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.of(ctx).pop();
+                    context.go('/login');
+                  },
+                  icon: const Icon(Icons.login, size: 18),
+                  label: const Text('Ir a iniciar sesión'),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showErrorDialog(String message) async {
+    await showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16)),
+        child: Container(
+          width: 400,
+          padding: const EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.red.shade50,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.error_outline,
+                    color: Colors.red.shade600, size: 44),
+              ),
+              const SizedBox(height: 16),
+              const Text('Error al registrarse',
+                  style: TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 10),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                    color: Colors.red.shade700,
+                    fontSize: 14,
+                    height: 1.5),
+              ),
+              const SizedBox(height: 24),
+              Row(children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => Navigator.of(ctx).pop(),
+                    child: const Text('Intentar de nuevo'),
+                  ),
+                ),
+                if (message.contains('ya está registrado')) ...[
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop();
+                        context.go('/login');
+                      },
+                      child: const Text('Iniciar sesión'),
+                    ),
+                  ),
+                ],
+              ]),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _register() async {
-    setState(() => _serverError = null);
-    if (!_formKey.currentState!.validate()) return;
+    final isValid = _formKey.currentState!.validate();
+    if (!isValid) {
+      _showValidationDialog();
+      return;
+    }
 
     final auth = context.read<AuthProvider>();
     final result = await auth.signUp(
@@ -131,13 +298,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
     if (!mounted) return;
 
     if (result.success) {
-      setState(() => _registerSuccess = true);
+      await _showSuccessDialog();
     } else {
-      setState(() => _serverError = result.error);
-      // Si el error es de correo duplicado, enfocar el campo email
-      if (result.error?.contains('ya está registrado') == true) {
-        _formKey.currentState!.validate();
-      }
+      await _showErrorDialog(
+          result.error ?? 'Error inesperado. Intenta de nuevo.');
     }
   }
 
@@ -145,59 +309,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final isLoading = auth.status == AuthStatus.loading;
-
-    // Pantalla de éxito
-    if (_registerSuccess) {
-      return Scaffold(
-        backgroundColor: const Color(0xFFF0F7F0),
-        body: Center(
-          child: Container(
-            width: 440,
-            padding: const EdgeInsets.all(48),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: AppTheme.borderColor),
-            ),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primaryGreen.withOpacity(0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(Icons.check_circle_outline,
-                      color: AppTheme.primaryGreen, size: 48),
-                ),
-                const SizedBox(height: 24),
-                const Text('¡Cuenta creada!',
-                    style: TextStyle(
-                        fontSize: 24, fontWeight: FontWeight.w700)),
-                const SizedBox(height: 12),
-                Text(
-                  _selectedRole == 'ciudadano'
-                      ? 'Tu cuenta ha sido creada exitosamente. Ya puedes iniciar sesión.'
-                      : 'Tu cuenta ha sido creada. Un administrador la verificará antes de activarla.',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      color: AppTheme.textSecondary, height: 1.5),
-                ),
-                const SizedBox(height: 32),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => context.go('/login'),
-                    child: const Text('Ir a iniciar sesión'),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
 
     return Scaffold(
       backgroundColor: const Color(0xFFF0F7F0),
@@ -217,7 +328,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Back
+                  // Volver
                   GestureDetector(
                     onTap: () => context.go('/login'),
                     child: const Row(children: [
@@ -226,7 +337,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       SizedBox(width: 6),
                       Text('Volver al inicio de sesión',
                           style: TextStyle(
-                              color: AppTheme.textSecondary, fontSize: 13)),
+                              color: AppTheme.textSecondary,
+                              fontSize: 13)),
                     ]),
                   ),
                   const SizedBox(height: 24),
@@ -254,7 +366,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 fontWeight: FontWeight.w600)),
                         Text('Únete a la red ciudadana',
                             style: TextStyle(
-                                fontSize: 20, fontWeight: FontWeight.w700)),
+                                fontSize: 20,
+                                fontWeight: FontWeight.w700)),
                       ],
                     ),
                   ]),
@@ -264,37 +377,6 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       style: TextStyle(
                           color: AppTheme.textSecondary, fontSize: 13)),
                   const SizedBox(height: 24),
-
-                  // Error del servidor
-                  if (_serverError != null)
-                    Container(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: Colors.red.shade50,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: Colors.red.shade200),
-                      ),
-                      child: Row(children: [
-                        Icon(Icons.error_outline,
-                            size: 18, color: Colors.red.shade700),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(_serverError!,
-                              style: TextStyle(
-                                  fontSize: 13, color: Colors.red.shade700)),
-                        ),
-                        if (_serverError!.contains('ya está registrado'))
-                          GestureDetector(
-                            onTap: () => context.go('/login'),
-                            child: Text(' Iniciar sesión →',
-                                style: TextStyle(
-                                    fontSize: 13,
-                                    color: AppTheme.primaryGreen,
-                                    fontWeight: FontWeight.w600)),
-                          ),
-                      ]),
-                    ),
 
                   // Roles
                   const Text('Tipo de cuenta',
@@ -309,13 +391,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           onTap: () => setState(() {
                             _selectedRole = r['value'] as String;
                             _emailCtrl.clear();
-                            _serverError = null;
                           }),
                           child: AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
                             margin: const EdgeInsets.only(right: 8),
-                            padding:
-                                const EdgeInsets.symmetric(vertical: 14),
+                            padding: const EdgeInsets.symmetric(vertical: 14),
                             decoration: BoxDecoration(
                               border: Border.all(
                                 color: isSelected
@@ -396,7 +476,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         children: [
                           const Text('Contraseña *',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w500, fontSize: 13)),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13)),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _passCtrl,
@@ -431,7 +512,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         children: [
                           const Text('Confirmar contraseña *',
                               style: TextStyle(
-                                  fontWeight: FontWeight.w500, fontSize: 13)),
+                                  fontWeight: FontWeight.w500,
+                                  fontSize: 13)),
                           const SizedBox(height: 6),
                           TextFormField(
                             controller: _confirmPassCtrl,
@@ -524,7 +606,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
                   const SizedBox(height: 20),
 
-                  // Banner info para roles no ciudadano
+                  // Banner roles no ciudadano
                   if (_selectedRole != 'ciudadano')
                     Container(
                       margin: const EdgeInsets.only(bottom: 16),
@@ -532,7 +614,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       decoration: BoxDecoration(
                         color: const Color(0xFFFFF7ED),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: const Color(0xFFFED7AA)),
+                        border:
+                            Border.all(color: const Color(0xFFFED7AA)),
                       ),
                       child: Row(children: [
                         const Icon(Icons.info_outline,
@@ -544,7 +627,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 ? 'Tu cuenta será verificada por el administrador antes de activarse.'
                                 : 'Tu empresa será verificada antes de poder atender reportes.',
                             style: const TextStyle(
-                                fontSize: 12, color: Color(0xFF92400E)),
+                                fontSize: 12,
+                                color: Color(0xFF92400E)),
                           ),
                         ),
                       ]),
@@ -577,7 +661,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       child: RichText(
                         text: const TextSpan(
                           style: TextStyle(
-                              color: AppTheme.textSecondary, fontSize: 14),
+                              color: AppTheme.textSecondary,
+                              fontSize: 14),
                           children: [
                             TextSpan(text: '¿Ya tienes cuenta? '),
                             TextSpan(

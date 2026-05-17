@@ -9,13 +9,15 @@ class AuthProvider extends ChangeNotifier {
   AuthStatus _status = AuthStatus.initial;
   UserModel? _user;
   String? _errorMessage;
-  String? _errorField; // qué campo tiene el error
+  String? _errorField;
+  bool _justRegistered = false;
 
   AuthStatus get status => _status;
   UserModel? get user => _user;
   String? get errorMessage => _errorMessage;
   String? get errorField => _errorField;
   bool get isAuthenticated => _status == AuthStatus.authenticated;
+  bool get justRegistered => _justRegistered;
 
   AuthProvider() {
     _init();
@@ -25,7 +27,7 @@ class AuthProvider extends ChangeNotifier {
     SupabaseService.authStateChanges.listen((event) async {
       switch (event.event) {
         case AuthChangeEvent.signedIn:
-          await _loadProfile();
+          if (!_justRegistered) await _loadProfile();
           break;
         case AuthChangeEvent.signedOut:
           _user = null;
@@ -103,6 +105,7 @@ class AuthProvider extends ChangeNotifier {
     _status = AuthStatus.loading;
     _errorMessage = null;
     _errorField = null;
+    _justRegistered = false;
     notifyListeners();
     try {
       await SupabaseService.signIn(email: email, password: password);
@@ -135,7 +138,8 @@ class AuthProvider extends ChangeNotifier {
     _errorField = null;
     notifyListeners();
     try {
-      await SupabaseService.signUp(
+      _justRegistered = true;
+      final response = await SupabaseService.signUp(
         email: email,
         password: password,
         fullName: fullName,
@@ -143,14 +147,29 @@ class AuthProvider extends ChangeNotifier {
         cedula: cedula,
         localidad: localidad,
       );
-      return (success: true, error: null);
+
+      if (response.user != null) {
+        await SupabaseService.client.auth.signOut();
+        _user = null;
+        _status = AuthStatus.unauthenticated;
+        _justRegistered = false;
+        notifyListeners();
+        return (success: true, error: null);
+      }
+
+      _justRegistered = false;
+      _status = AuthStatus.unauthenticated;
+      notifyListeners();
+      return (success: false, error: 'No se pudo crear la cuenta');
     } on AuthException catch (e) {
+      _justRegistered = false;
       _status = AuthStatus.unauthenticated;
       final msg = _parseRegisterError(e.message);
       _errorMessage = msg;
       notifyListeners();
       return (success: false, error: msg);
     } catch (e) {
+      _justRegistered = false;
       _status = AuthStatus.unauthenticated;
       _errorMessage = 'Error inesperado. Intenta de nuevo.';
       notifyListeners();
@@ -160,6 +179,7 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> signOut() async {
     _status = AuthStatus.loading;
+    _user = null;
     notifyListeners();
     await SupabaseService.signOut();
   }
@@ -177,39 +197,40 @@ class AuthProvider extends ChangeNotifier {
   ({String message, String? field}) _parseLoginError(String msg) {
     final m = msg.toLowerCase();
     if (m.contains('invalid login') || m.contains('invalid credentials')) {
-      return (message: 'Contraseña incorrecta', field: 'password');
+      return (message: 'Contraseña incorrecta. Inténtalo de nuevo.', field: 'password');
     }
     if (m.contains('user not found') || m.contains('no user found')) {
-      return (message: 'No existe una cuenta con este correo', field: 'email');
+      return (message: 'No existe una cuenta con este correo.', field: 'email');
     }
     if (m.contains('email not confirmed')) {
-      return (message: 'Debes confirmar tu correo antes de iniciar sesión', field: 'email');
+      return (message: 'Debes confirmar tu correo antes de iniciar sesión.', field: 'email');
     }
     if (m.contains('too many requests') || m.contains('rate limit')) {
-      return (message: 'Demasiados intentos. Espera unos minutos', field: null);
+      return (message: 'Demasiados intentos. Espera unos minutos.', field: null);
     }
     if (m.contains('failed to fetch') || m.contains('network')) {
-      return (message: 'Error de conexión. Verifica tu internet', field: null);
+      return (message: 'Error de conexión. Verifica tu internet.', field: null);
     }
     return (message: msg, field: null);
   }
 
   String _parseRegisterError(String msg) {
     final m = msg.toLowerCase();
-    if (m.contains('email already') || m.contains('already registered') || m.contains('already exists')) {
+    if (m.contains('email already') || m.contains('already registered') ||
+        m.contains('already exists') || m.contains('user already')) {
       return 'Este correo ya está registrado. ¿Quieres iniciar sesión?';
     }
     if (m.contains('password should') || m.contains('password must')) {
-      return 'La contraseña debe tener mínimo 6 caracteres e incluir un número';
+      return 'La contraseña debe tener mínimo 6 caracteres e incluir un número.';
     }
     if (m.contains('invalid email') || m.contains('unable to validate')) {
-      return 'El correo ingresado no es válido';
+      return 'El correo ingresado no es válido.';
     }
     if (m.contains('signup disabled')) {
-      return 'El registro está temporalmente deshabilitado';
+      return 'El registro está temporalmente deshabilitado.';
     }
     if (m.contains('failed to fetch') || m.contains('network')) {
-      return 'Error de conexión. Verifica tu internet';
+      return 'Error de conexión. Verifica tu internet.';
     }
     return msg;
   }
